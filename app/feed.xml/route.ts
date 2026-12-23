@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { FLAGSHIP_AND_DEFAULT_ARTICLES } from '@/lib/articles';
 
 interface FeedArticle {
   title: string;
@@ -8,33 +9,9 @@ interface FeedArticle {
   tags?: string[];
 }
 
-const FALLBACK_FEED_ARTICLES: FeedArticle[] = [
-  {
-    title: 'Discipline Over Motivation: Lessons from Military Service to Software Engineering',
-    slug: 'discipline-over-motivation',
-    excerpt: 'How military rigor, structured execution, and relentless consistency shape modern high-throughput software architecture.',
-    published_at: '2026-08-01T00:00:00.000Z',
-    tags: ['Engineering', 'Military', 'Leadership', 'Architecture']
-  },
-  {
-    title: 'Building Monochromatic Minimalist Interfaces with Framer Motion',
-    slug: 'building-monochromatic-minimalist-interfaces',
-    excerpt: 'Exploring Yeezy-inspired dark grayscale aesthetics, shrunk typography, and buttery 60fps spring physics.',
-    published_at: '2026-07-28T00:00:00.000Z',
-    tags: ['UI/UX', 'Framer Motion', 'Design', 'Next.js']
-  },
-  {
-    title: 'Next.js 16 Async Server Components & Turbopack In-Depth',
-    slug: 'nextjs-16-async-server-components-turbopack',
-    excerpt: 'Navigating breaking changes in Next.js 16 including promise-based searchParams, proxy.ts middleware, and Server Action limits.',
-    published_at: '2026-07-20T00:00:00.000Z',
-    tags: ['Next.js 16', 'TypeScript', 'Turbopack', 'Performance']
-  }
-];
-
 export async function GET() {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://thomaspayne.dev';
-  let articles: FeedArticle[] = [];
+  let dbArticles: FeedArticle[] = [];
 
   try {
     const supabase = await createClient();
@@ -46,16 +23,29 @@ export async function GET() {
         .order('published_at', { ascending: false });
 
       if (data && data.length > 0) {
-        articles = data as FeedArticle[];
+        dbArticles = data as FeedArticle[];
       }
     }
   } catch {
     // Graceful fallback if offline
   }
 
-  if (articles.length === 0) {
-    articles = FALLBACK_FEED_ARTICLES;
+  const seen = new Set(dbArticles.map((a) => a.slug));
+  const articles: FeedArticle[] = [...dbArticles];
+  for (const fallback of FLAGSHIP_AND_DEFAULT_ARTICLES) {
+    if (!seen.has(fallback.slug)) {
+      articles.push({
+        title: fallback.title,
+        slug: fallback.slug,
+        excerpt: fallback.excerpt,
+        published_at: fallback.published_at,
+        tags: fallback.tags,
+      });
+    }
   }
+  articles.sort(
+    (a, b) => new Date(b.published_at).getTime() - new Date(a.published_at).getTime()
+  );
 
   const itemsXml = articles
     .map((article) => {

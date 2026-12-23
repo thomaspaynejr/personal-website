@@ -235,6 +235,65 @@ export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
       continue;
     }
 
+    // 4.5. GFM Markdown Tables | col | col |
+    if (
+      trimmed.startsWith('|') &&
+      trimmed.endsWith('|') &&
+      i + 1 < lines.length &&
+      /^\|[\s:|-]+\|$/.test(lines[i + 1].trim())
+    ) {
+      const parseRow = (rowLine: string): string[] =>
+        rowLine
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((cell) => cell.trim());
+
+      const headers = parseRow(trimmed);
+      i += 2; // Skip header and alignment separator
+      const rows: string[][] = [];
+      while (
+        i < lines.length &&
+        lines[i].trim().startsWith('|') &&
+        lines[i].trim().endsWith('|')
+      ) {
+        rows.push(parseRow(lines[i]));
+        i++;
+      }
+
+      blocks.push(
+        <div
+          key={blockKey++}
+          className="my-5 overflow-x-auto rounded-xl border border-border-custom/40 bg-card/30"
+        >
+          <table className="w-full text-left text-[11px] font-mono border-collapse">
+            <thead>
+              <tr className="border-b border-border-custom/40 bg-background/60 text-action uppercase tracking-wider text-[10px]">
+                {headers.map((header, hIdx) => (
+                  <th key={hIdx} className="px-3.5 py-2.5 font-bold">
+                    {parseInline(header)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-custom/20">
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx} className="hover:bg-background/30 transition-colors">
+                  {row.map((cell, cIdx) => (
+                    <td key={cIdx} className="px-3.5 py-2.5 text-foreground/85 align-top leading-relaxed">
+                      {parseInline(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+
     // 5. Unordered lists - item or * item
     if (/^[-*]\s+/.test(trimmed)) {
       const listItems: string[] = [];
@@ -294,6 +353,12 @@ export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
       !/^#{1,4}(\s|$)/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith('```') &&
       !lines[i].trim().startsWith('>') &&
+      !(
+        lines[i].trim().startsWith('|') &&
+        lines[i].trim().endsWith('|') &&
+        i + 1 < lines.length &&
+        /^\|[\s:|-]+\|$/.test(lines[i + 1].trim())
+      ) &&
       !/^[-*]\s+/.test(lines[i].trim()) &&
       !/^\d+\.\s+/.test(lines[i].trim()) &&
       !/^---{1,}$/.test(lines[i].trim())

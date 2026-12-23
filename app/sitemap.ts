@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next';
 import { createClient } from '@/lib/supabase/server';
+import { FLAGSHIP_AND_DEFAULT_ARTICLES } from '@/lib/articles';
 
 interface SitemapArticle {
   slug: string;
@@ -11,7 +12,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://thomaspayne.dev';
   const now = new Date().toISOString();
 
-  // Core static routes
   const staticRoutes: MetadataRoute.Sitemap = [
     {
       url: `${baseUrl}`,
@@ -51,8 +51,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  // Dynamic writing articles from Supabase
-  let articleRoutes: MetadataRoute.Sitemap = [];
+  const articleSlugMap = new Map<string, string>();
+  for (const a of FLAGSHIP_AND_DEFAULT_ARTICLES) {
+    articleSlugMap.set(a.slug, a.published_at || now);
+  }
+
   try {
     const supabase = await createClient();
     if (supabase) {
@@ -62,34 +65,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         .eq('is_published', true);
 
       if (articles && articles.length > 0) {
-        articleRoutes = (articles as SitemapArticle[]).map((a) => ({
-          url: `${baseUrl}/writing/${a.slug}`,
-          lastModified: a.updated_at || a.published_at || now,
-          changeFrequency: 'monthly',
-          priority: 0.8,
-        }));
+        for (const a of articles as SitemapArticle[]) {
+          articleSlugMap.set(a.slug, a.updated_at || a.published_at || now);
+        }
       }
     }
   } catch {
     // Offline or unseeded DB fallback
   }
 
-  // Sample articles fallback if DB returned empty
-  if (articleRoutes.length === 0) {
-    const sampleSlugs = [
-      'discipline-over-motivation',
-      'building-monochromatic-minimalist-interfaces',
-      'nextjs-16-async-server-components',
-    ];
-    articleRoutes = sampleSlugs.map((slug) => ({
+  const articleRoutes: MetadataRoute.Sitemap = Array.from(articleSlugMap.entries()).map(
+    ([slug, lastMod]) => ({
       url: `${baseUrl}/writing/${slug}`,
-      lastModified: now,
+      lastModified: lastMod,
       changeFrequency: 'monthly',
       priority: 0.8,
-    }));
-  }
+    })
+  );
 
-  // Dynamic portfolio case study routes
   const caseStudyRoutes: MetadataRoute.Sitemap = [
     'personal-website-v2-obsidian-edition',
     'linear-graph-agent-sync',

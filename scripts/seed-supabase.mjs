@@ -117,101 +117,9 @@ const DEFAULT_EXPERIENCES = [
   }
 ];
 
-const DEFAULT_ARTICLES = [
-  {
-    title: 'Discipline Over Motivation: Lessons from Military Service to Software Engineering',
-    slug: 'discipline-over-motivation',
-    excerpt: 'How military operational discipline, system redundancy, and high-stakes risk management shape top-tier software architecture and developer productivity.',
-    content: `# Discipline Over Motivation: Lessons from Military Service to Software Engineering
-
-In high-stakes environments, motivation is a luxury—discipline is a requirement.
-
-When operating under strict operational constraints, you quickly learn that systems, procedures, and relentless execution trump inspiration every single time.
-
-## 1. Redundancy is Not Optional
-In military communications, single points of failure are unacceptable. The exact same principle applies to modern software architecture:
-- Fail-safe database fallbacks
-- Strict typing with TypeScript
-- Graceful client-side degradation
-
-## 2. Standard Operating Procedures (SOPs)
-Every pull request, build, and deployment should follow rigorous automated checks before hitting production.
-
-\`\`\`bash
-# Standard Release Command
-npx tsc --noEmit && npm run build && git push origin main
-\`\`\`
-
-Discipline builds consistent output. Motivation merely starts the spark.`,
-    tags: ['Military', 'Engineering', 'Leadership', 'Architecture'],
-    reading_time: '4 min read',
-    published_at: '2026-08-01T00:00:00.000Z',
-    is_published: true
-  },
-  {
-    title: 'Building Monochromatic Minimalist Interfaces: The Yeezy Aesthetic in Web Design',
-    slug: 'building-monochromatic-minimalist-interfaces',
-    excerpt: 'Deep dive into Yeezy-inspired Obsidian design systems: pure black, slate grays, shrunk typography, micro-interactions, and 60fps spring physics.',
-    content: `# Building Monochromatic Minimalist Interfaces
-
-Minimalism isn't the absence of design—it's the relentless elimination of noise.
-
-## The Obsidian Color System
-By constraining your color palette to pure black (\`#000000\`), obsidian dark cards (\`#111111\`), slate borders (\`#222222\`), and pure white accents (\`#FFFFFF\`), every element on screen demands intentionality.
-
-\`\`\`css
-:root {
-  --background: #FFFFFF;
-  --foreground: #000000;
-  --action: #000000;
-}
-
-.dark {
-  --background: #000000;
-  --foreground: #FFFFFF;
-  --action: #FFFFFF;
-}
-\`\`\`
-
-## Typography Shrunken Hierarchy
-Using 8px to 10px uppercase JetBrains Mono labels creates a sleek developer aesthetic while maximizing content readability.`,
-    tags: ['UI/UX', 'Design', 'CSS', 'Framer Motion'],
-    reading_time: '3 min read',
-    published_at: '2026-07-28T00:00:00.000Z',
-    is_published: true
-  },
-  {
-    title: 'Next.js 16 Async Server Components & Turbopack Optimization',
-    slug: 'nextjs-16-async-server-components-turbopack',
-    excerpt: 'Navigating Next.js 16 async params, route handler proxies, Turbopack incremental builds, and zero-latency Supabase server queries.',
-    content: `# Next.js 16 Async Server Components & Turbopack Optimization
-
-Next.js 16 introduces powerful async routing paradigms that redefine how server components consume parameters and headers.
-
-## 1. Async Route Parameters
-In Next.js 16, dynamic route parameters (\`params\` and \`searchParams\`) are returned as Promises that MUST be awaited:
-
-\`\`\`tsx
-export default async function ArticleDetailPage({ 
-  params 
-}: { 
-  params: Promise<{ slug: string }> 
-}) {
-  const { slug } = await params;
-  // Query DB with slug
-}
-\`\`\`
-
-## 2. Proxy over Middleware
-Next.js 16 prefers \`proxy.ts\` at the root for request interception instead of legacy \`middleware.ts\`.
-
-This ensures ultra-fast compilation under Turbopack.`,
-    tags: ['Next.js 16', 'TypeScript', 'Turbopack', 'Performance'],
-    reading_time: '5 min read',
-    published_at: '2026-07-20T00:00:00.000Z',
-    is_published: true
-  }
-];
+const DEFAULT_ARTICLES = JSON.parse(
+  fs.readFileSync('./lib/articles.json', 'utf8')
+).map(({ id: _omitId, ...article }) => article);
 
 async function seed() {
   console.log('🌱 Starting Supabase Auto-Seeding Script...');
@@ -281,15 +189,17 @@ async function seed() {
     console.log('⚠️ experiences error:', e.message);
   }
 
-  // 6. Seed Articles
+  // 6. Seed Articles (Insert any missing slugs so newly published flagship essays sync non-destructively)
   try {
-    const { data: existing } = await supabase.from('articles').select('id').limit(1);
-    if (!existing || existing.length === 0) {
-      const { error } = await supabase.from('articles').insert(DEFAULT_ARTICLES);
+    const { data: existing } = await supabase.from('articles').select('slug');
+    const existingSlugs = new Set((existing || []).map((row) => row.slug));
+    const missingArticles = DEFAULT_ARTICLES.filter((a) => !existingSlugs.has(a.slug));
+    if (missingArticles.length > 0) {
+      const { error } = await supabase.from('articles').insert(missingArticles);
       if (error) console.log('⚠️ articles:', error.message);
-      else console.log(`✅ articles table seeded with ${DEFAULT_ARTICLES.length} articles`);
+      else console.log(`✅ articles table seeded with ${missingArticles.length} new flagship articles`);
     } else {
-      console.log('ℹ️ articles already contains data, skipping');
+      console.log('ℹ️ all flagship articles already present in Supabase, skipping');
     }
   } catch (e) {
     console.log('⚠️ articles error:', e.message);
